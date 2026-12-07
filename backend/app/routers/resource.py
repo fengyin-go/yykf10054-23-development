@@ -94,5 +94,14 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
 @router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
 def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
     service = require_service(module)
-    entry, message = service.run_action(entry_id, payload.action.strip())
+    # 同时接受 values 包裹的参数与平铺在动作载荷上的业务字段，兼容不同调用写法。
+    options = dict(payload.values)
+    for key, value in (payload.model_extra or {}).items():
+        options.setdefault(key, value)
+    entry, message = service.run_action(
+        entry_id,
+        payload.action.strip(),
+        options,
+        payload.remark,
+    )
     return ActionResult(ok=entry is not None, message=message, entry=entry)

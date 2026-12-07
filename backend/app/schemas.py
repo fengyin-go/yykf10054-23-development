@@ -27,5 +27,9 @@ class EntryPayload(BaseModel):
 
 
 class ActionPayload(BaseModel):
+    model_config = {"extra": "allow"}
+
     action: str
     remark: str | None = None
+    # 动作的结构化参数（如发起申诉的候选模型/证据、复核结论、试诊样本等）。
+    values: dict[str, Any] = Field(default_factory=dict)

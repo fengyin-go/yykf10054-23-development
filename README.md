@@ -70,6 +70,60 @@ npm run dev
 | 检修计划 | `plan` | 计划 | 计划编号、设备编号、计划日期 |
 | 可靠性指标 | `mtbf` | 可靠性 | 指标编号、MTBF值、MTTR值 |
 | 诊断审计 | `audit` | 审计 | 审计编号、诊断时间、模型版本 |
+| 标注申诉 | `appeal` | 申诉 | 申诉编号、样本编号、争议标签、证据说明、申诉状态 |
+| 试诊凭据 | `credential` | 试诊凭据 | 凭据编号、候选模型、申诉编号、凭据状态 |
+| 试诊记录 | `trial` | 试诊记录 | 试诊编号、候选模型、试诊标签、诊断结果、结果详情 |
+
+## 标注申诉与候选试诊流转
+
+训练样本页新增面向算法员的标注申诉入口，把「已申请复核的训练标签」关联到候选模型的
+**暂停试诊凭据**，形成可追溯、可按笔恢复的状态流转：
+
+```text
+训练样本（争议标签 + 样本原文快照保留，原标注不改写）
+  └─ 发起申诉（训练样本行内「发起申诉」）
+       ├─ 新建 appeal：待复核 →（开始复核）→ 复核中 → 复核驳回 / 复核支持
+       ├─ 新建 credential：暂停中（与申诉一一对应，记录争议标签/样本原文）
+       └─ 候选模型 model.接单状态 汇总为「暂停接单」
+             ├─ GET /api/model/{id}/eligibility 用暂停凭据检查试诊资格
+             ├─ 存在暂停中凭据时，POST /api/model/{id}/actions {action:"发起试诊"} 被拒绝
+             └─ 试诊结果 trial.结果详情 回写 appeal_no/credential_no，
+                GET /api/trial/{id}/appeal 可从实际模型结果定位申诉
+  └─ 复核办结后「恢复资格」（/api/appeal/{id}/restore 或训练样本页按申诉恢复）
+       └─ 只解除本笔申诉对应的那张凭据，再按剩余凭据汇总接单状态：
+          同一故障样本的第二笔独立申诉未办结时，第一次恢复不会复活候选接单状态
+```
+
+关键约束：
+
+- 申诉只允许关联**候选模型**；对「值班模型」发起申诉会被拒绝，任何流转都不修改值班模型。
+- 申诉全程保留样本的`争议标签`（发起时的`标注类型`快照）与`样本原文`，复核/恢复不改写它们。
+- 每笔申诉一张独立凭据；恢复操作按申诉/凭据精确解除，不做批量解除。
+- 两名工程师对同一故障样本提交相反证据时，分别创建独立申诉与凭据（种子场景
+  `TRAI-GEAR-11` / `MODEL-CAND-GEAR-11` / `APPEAL-0001`、`APPEAL-0002` 可直接演示）。
+- 啸叫主场景种子数据：样本 `TRAI-HOWL-01`（高频啸叫原文 + `轴承标注`）、
+  候选模型 `MODEL-CAND-HOWL-01`（`HOWL-CAND-v0.9`）、值班模型 `MODEL-DUTY-01`。
+
+动作既可以走统一资源动作接口（参数放在 `values`，也支持平铺在载荷上）：
+
+```bash
+# 1. 用轴承标注对啸叫候选发起试诊
+curl -X POST http://127.0.0.1:8000/api/model/4/actions \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"发起试诊","values":{"training_sample_id":4,"label":"轴承标注"}}'
+# 2. 对训练样本的轴承标注发起申诉并关联候选
+curl -X POST http://127.0.0.1:8000/api/training/4/appeals \
+  -H 'Content-Type: application/json' \
+  -d '{"candidate_model_id":4,"evidence":"频谱与拆检证据……","engineer":"周屿（算法员）"}'
+# 3. 复核驳回 → 恢复资格 → 重新进入试诊
+curl -X POST http://127.0.0.1:8000/api/appeal/3/review \
+  -H 'Content-Type: application/json' -d '{"decision":"驳回","reviewer":"沈砚"}'
+curl -X POST http://127.0.0.1:8000/api/appeal/3/restore
+```
+
+后端场景测试见 `backend/tests/test_appeal_flow.py`（`cd backend && .venv/bin/python -m pytest tests/ -v`）。
+前端页面：`/training`（训练样本 + 申诉入口/记录/复核/结果定位）、`/model`（候选试诊与资格徽标）、
+`/appeal`（标注申诉复核台：申诉、凭据、试诊结果三个分区）。
 
 ## 约定
 

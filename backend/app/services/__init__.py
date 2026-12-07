@@ -15,6 +15,9 @@ from app.services.thermal import ThermalService
 from app.services.lubrication import LubricationService
 from app.services.component import ComponentService
 from app.services.training import TrainingService
+from app.services.appeal import AppealService
+from app.services.credential import CredentialService
+from app.services.trial import TrialService
 from app.services.feedback import FeedbackService
 from app.services.downtime import DowntimeService
 from app.services.rule import RuleService
@@ -37,6 +40,9 @@ SERVICES: dict[str, BaseModuleService] = {
     "lubrication": LubricationService(),
     "component": ComponentService(),
     "training": TrainingService(),
+    "appeal": AppealService(),
+    "credential": CredentialService(),
+    "trial": TrialService(),
     "feedback": FeedbackService(),
     "downtime": DowntimeService(),
     "rule": RuleService(),
